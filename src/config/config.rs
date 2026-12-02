@@ -19,6 +19,8 @@ use std::sync::Arc;
 
 use microservice_toolbox::config::loader::AppConfig;
 
+pub const DEFAULT_MAX_CONNECTIONS: usize = 1024;
+
 /// Server configuration
 #[derive(Clone)]
 pub struct Config {
@@ -29,6 +31,7 @@ pub struct Config {
     pub grpc_host: String,
     pub grpc_port: u16,
     pub sync_on_flush: Arc<AtomicBool>,
+    pub max_connections: usize,
 }
 
 //-----------------------------------------------------------------------------------------------
@@ -44,6 +47,7 @@ impl Config {
             grpc_host: host.to_string(),
             grpc_port,
             sync_on_flush: Arc::new(AtomicBool::new(false)),
+            max_connections: DEFAULT_MAX_CONNECTIONS,
         }
     }
 
@@ -60,6 +64,14 @@ impl Config {
     /// Override the gRPC bind host verbatim
     pub fn with_grpc_host(mut self, grpc_host: &str) -> Self {
         self.grpc_host = grpc_host.to_string();
+        self
+    }
+
+    //-----------------------------------------------------------------------------------------------
+
+    /// Configure maximum concurrent TCP connections permitted by TcpServer
+    pub fn with_max_connections(mut self, max_connections: usize) -> Self {
+        self.max_connections = max_connections.max(1);
         self
     }
 
@@ -119,6 +131,44 @@ pub fn parse_fsync_config(ac: &AppConfig) -> bool {
     }
 
     false
+}
+
+//-----------------------------------------------------------------------------------------------
+
+/// Helper to parse max concurrent TCP connections from AppConfig or LS_MAX_CONNECTIONS env
+pub fn parse_max_connections_config(ac: &AppConfig) -> usize {
+    let capability = ac
+        .cli_args
+        .name
+        .as_deref()
+        .unwrap_or("log_server")
+        .replace('-', "_");
+
+    if let Some(val) = ac
+        .get_value(&format!("capabilities.{capability}.max_connections"))
+        .or_else(|| ac.get_value("capabilities.log_server.max_connections"))
+    {
+        if let Some(n) = val.as_u64().filter(|&n| n > 0) {
+            return n as usize;
+        }
+        if let Some(s) = val.as_str() {
+            if let Ok(parsed) = s.trim().parse::<usize>() {
+                if parsed > 0 {
+                    return parsed;
+                }
+            }
+        }
+    }
+
+    if let Ok(env_val) = std::env::var("LS_MAX_CONNECTIONS") {
+        if let Ok(parsed) = env_val.trim().parse::<usize>() {
+            if parsed > 0 {
+                return parsed;
+            }
+        }
+    }
+
+    DEFAULT_MAX_CONNECTIONS
 }
 
 //-----------------------------------------------------------------------------------------------

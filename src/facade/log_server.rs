@@ -52,14 +52,17 @@ impl LogServer {
 
     /// Create new log server instance from a full `Config` and optional active `AppConfig`
     pub async fn new_with_config(
-        config: Config,
+        mut config: Config,
         enable_grpc: bool,
         app_config: Option<Arc<AppConfig>>,
     ) -> Result<Self, Box<dyn std::error::Error>> {
-        // Resolve fsync durability from AppConfig or environment if available
+        // Resolve fsync durability and max_connections from AppConfig or environment if available
         if let Some(ref ac) = app_config {
             let fsync_enabled = crate::config::config::parse_fsync_config(ac);
             config.set_sync_on_flush(fsync_enabled);
+            if config.max_connections == crate::config::config::DEFAULT_MAX_CONNECTIONS {
+                config.max_connections = crate::config::config::parse_max_connections_config(ac);
+            }
             microservice_toolbox::wiretap::configure_from_config(&config.name, ac);
 
             // Wire live config hot-reload to update hardware durability barrier (fsync) on the fly

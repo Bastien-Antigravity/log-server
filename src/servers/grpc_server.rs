@@ -176,36 +176,47 @@ impl LogBridge for LogBridgeServiceImpl {
         &self,
         request: Request<ProtoLogRequest>,
     ) -> Result<Response<LogResponse>, Status> {
-        let start = Instant::now();
+        let wiretap_enabled = microservice_toolbox::wiretap::is_enabled();
+        let start = if wiretap_enabled {
+            Some(Instant::now())
+        } else {
+            None
+        };
         let remote_addr = request.remote_addr();
         let client_id = match remote_addr {
             Some(addr) => format!("grpc_client_{}", addr),
             None => "grpc_client_unknown".to_string(),
         };
         let log_data = request.into_inner();
-        let source_svc = if log_data.service_name.is_empty() {
-            client_id.clone()
+        let source_svc = if wiretap_enabled {
+            if log_data.service_name.is_empty() {
+                client_id.clone()
+            } else {
+                log_data.service_name.clone()
+            }
         } else {
-            log_data.service_name.clone()
+            String::new()
         };
 
         let internal_request = LogEntry::from(log_data);
         let res = handle_grpc_message(internal_request, &self.writer_tx).await;
-        let latency_ms = start.elapsed().as_secs_f64() * 1000.0;
-        microservice_toolbox::wiretap::record_event(
-            &source_svc,
-            &self.server_name,
-            "GRPC",
-            "Protobuf",
-            "LogBridge/LogMessage",
-            "rpc",
-            "inbound",
-            None,
-            0,
-            latency_ms,
-            res.is_err(),
-            false,
-        );
+        if let Some(t0) = start {
+            let latency_ms = t0.elapsed().as_secs_f64() * 1000.0;
+            microservice_toolbox::wiretap::record_event(
+                &source_svc,
+                &self.server_name,
+                "GRPC",
+                "Protobuf",
+                "LogBridge/LogMessage",
+                "rpc",
+                "inbound",
+                None,
+                0,
+                latency_ms,
+                res.is_err(),
+                false,
+            );
+        }
 
         match res {
             Ok(_) => Ok(Response::new(LogResponse { success: true })),

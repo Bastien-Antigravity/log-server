@@ -16,7 +16,7 @@
 // cli:allow-print
 //! - gap_timeout_ms: Periodic flush interval clamping window in milliseconds.
 
-use crate::core::log_formatter::format_log_message;
+use crate::core::log_formatter::{colorize_formatted_line, format_log_message};
 use crate::core::transactional_writer::TransactionalFileWriter;
 use crate::models::log_entry::LogEntry;
 use crate::models::log_packet::LogPacket;
@@ -44,6 +44,20 @@ pub struct WriterConfig {
     pub backup_count: usize,
     pub gap_timeout_ms: u64,
     pub sync_on_flush: Arc<AtomicBool>,
+    pub console_echo: bool,
+}
+
+//-----------------------------------------------------------------------------------------------
+
+/// Resolves whether stdout console echoing is enabled via LS_CONSOLE_ECHO (default: true).
+pub fn resolve_console_echo() -> bool {
+    match std::env::var("LS_CONSOLE_ECHO") {
+        Ok(val) => !matches!(
+            val.trim().to_ascii_lowercase().as_str(),
+            "false" | "0" | "no"
+        ),
+        Err(_) => true,
+    }
 }
 
 //-----------------------------------------------------------------------------------------------
@@ -59,6 +73,7 @@ impl Default for WriterConfig {
             backup_count: 10,
             gap_timeout_ms: 500,
             sync_on_flush: Arc::new(AtomicBool::new(false)),
+            console_echo: resolve_console_echo(),
         }
     }
 }
@@ -198,18 +213,23 @@ impl LogWriter {
         let mut pending_entries: Vec<LogEntry> = Vec::with_capacity(batch_size);
 
         // ASYNC CONSOLE WORKER: Prevent blocking the writer task with println!
-        let (console_tx, mut console_rx) = mpsc::channel::<String>(2048);
-        tokio::spawn(async move {
-            while let Some(msg) = console_rx.recv().await {
-                println!("{msg}");
-            }
-        });
+        let console_tx: Option<mpsc::Sender<String>> = if config.console_echo {
+            let (tx, mut console_rx) = mpsc::channel::<String>(2048);
+            tokio::spawn(async move {
+                while let Some(msg) = console_rx.recv().await {
+                    println!("{msg}");
+                }
+            });
+            Some(tx)
+        } else {
+            None
+        };
 
         while let Some(first_packet) = rx.recv().await {
             Self::_stage_packet(
                 first_packet,
                 &mut current_sequence,
-                &console_tx,
+                console_tx.as_ref(),
                 &mut pending_batch,
                 &mut pending_entries,
             );
@@ -221,7 +241,7 @@ impl LogWriter {
                         Self::_stage_packet(
                             next_packet,
                             &mut current_sequence,
-                            &console_tx,
+                            console_tx.as_ref(),
                             &mut pending_batch,
                             &mut pending_entries,
                         );
@@ -270,11 +290,11 @@ impl LogWriter {
 
     //-----------------------------------------------------------------------------------------------
 
-    /// Assigns monotonic sequence ID, dispatches console formatting, and stages file batch entry
+    /// Assigns monotonic sequence ID, derives console color from single format, and stages file batch entry
     fn _stage_packet(
         mut packet: LogPacket,
         current_sequence: &mut u64,
-        console_tx: &mpsc::Sender<String>,
+        console_tx: Option<&mpsc::Sender<String>>,
         pending_batch: &mut Vec<String>,
         pending_entries: &mut Vec<LogEntry>,
     ) {
@@ -285,33 +305,6 @@ impl LogWriter {
         let level_str = crate::models::log_entry::LEVEL_STRINGS
             .get(entry.level as usize)
             .unwrap_or(&"UNKNOWN");
-
-        if console_tx.capacity() > 0 {
-            let console_msg = format_log_message(
-                &entry.timestamp,
-                &entry.hostname,
-                &entry.logger_name,
-                level_str,
-                &entry.module,
-                &entry.filename,
-                &entry.function_name,
-                &entry.line_number,
-                &entry.message,
-                &entry.path_name,
-                &entry.process_id,
-                &entry.process_name,
-                &entry.thread_id,
-                &entry.thread_name,
-                &entry.service_name,
-                &entry.stack_trace,
-                true,
-            );
-            if console_tx.try_send(console_msg).is_err() {
-                DROPPED_CONSOLE_LOGS.fetch_add(1, Ordering::Relaxed);
-            }
-        } else {
-            DROPPED_CONSOLE_LOGS.fetch_add(1, Ordering::Relaxed);
-        }
 
         let file_msg = format_log_message(
             &entry.timestamp,
@@ -332,6 +325,17 @@ impl LogWriter {
             &entry.stack_trace,
             false,
         );
+
+        if let Some(tx) = console_tx {
+            if tx.capacity() > 0 {
+                let console_msg = colorize_formatted_line(&file_msg, level_str);
+                if tx.try_send(console_msg).is_err() {
+                    DROPPED_CONSOLE_LOGS.fetch_add(1, Ordering::Relaxed);
+                }
+            } else {
+                DROPPED_CONSOLE_LOGS.fetch_add(1, Ordering::Relaxed);
+            }
+        }
 
         pending_batch.push(file_msg);
         pending_entries.push(entry);
@@ -524,5 +528,57 @@ mod tests {
         );
 
         let _ = tokio::fs::remove_dir_all(&test_dir).await;
+    }
+
+    // -----------------------------------------------------------------------------
+
+    #[test]
+    fn test_stage_packet_single_format_and_console_echo_toggle() {
+        let entry = LogEntry {
+            timestamp: "2026-12-02 12:00:00.000000 UTC".to_string(),
+            hostname: "node-1".to_string(),
+            logger_name: "stage_test".to_string(),
+            level: 10, // ERROR
+            filename: "log_writer.rs".to_string(),
+            function_name: "test".to_string(),
+            line_number: "1".to_string(),
+            message: "single-pass formatting".to_string(),
+            ..Default::default()
+        };
+
+        let (tx, mut rx) = mpsc::channel::<String>(4);
+        let mut seq = 0u64;
+        let mut batch = Vec::new();
+        let mut entries = Vec::new();
+
+        LogWriter::_stage_packet(
+            LogPacket {
+                sequence: 0,
+                entry: entry.clone(),
+            },
+            &mut seq,
+            Some(&tx),
+            &mut batch,
+            &mut entries,
+        );
+
+        assert_eq!(seq, 1);
+        assert_eq!(batch.len(), 1);
+        assert!(!batch[0].contains("\x1b["), "disk batch must stay uncolored");
+        let console_line = rx.try_recv().expect("console echo should receive line");
+        assert!(console_line.contains("\x1b["), "console line must be colorized");
+        assert!(console_line.contains("single-pass formatting"));
+
+        // When console_tx is None (LS_CONSOLE_ECHO=false), nothing is queued to console
+        LogWriter::_stage_packet(
+            LogPacket { sequence: 0, entry },
+            &mut seq,
+            None,
+            &mut batch,
+            &mut entries,
+        );
+        assert_eq!(seq, 2);
+        assert_eq!(batch.len(), 2);
+        assert!(rx.try_recv().is_err());
     }
 }

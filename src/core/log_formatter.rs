@@ -105,6 +105,59 @@ pub fn format_log_message(
     out
 }
 
+// -----------------------------------------------------------------------------
+
+/// Derives an ANSI-colorized console line from a plain formatted log line without re-formatting all columns.
+pub fn colorize_formatted_line(plain_line: &str, level: &str) -> String {
+    let truncated_level = truncate(level, 10);
+    let level_range = if plain_line.len() > 80
+        && plain_line.is_char_boundary(70)
+        && plain_line.is_char_boundary(80)
+        && plain_line.as_bytes()[69] == b' '
+        && plain_line.as_bytes()[80] == b' '
+        && plain_line[..70].is_ascii()
+        && plain_line[70..80].trim_end() == truncated_level
+    {
+        Some((70, 80))
+    } else {
+        let needle = format!(" {:<10} ", truncated_level);
+        let char_70_byte = plain_line.char_indices().nth(70).map(|(idx, _)| idx);
+        if let Some(start) = char_70_byte {
+            let end_char = plain_line[start..]
+                .char_indices()
+                .nth(10)
+                .map(|(off, _)| start + off);
+            if let Some(end) = end_char {
+                if plain_line[start..end].trim_end() == truncated_level {
+                    Some((start, end))
+                } else {
+                    plain_line
+                        .find(&needle)
+                        .map(|pos| (pos + 1, pos + needle.len() - 1))
+                }
+            } else {
+                None
+            }
+        } else {
+            plain_line
+                .find(&needle)
+                .map(|pos| (pos + 1, pos + needle.len() - 1))
+        }
+    };
+
+    match level_range {
+        Some((start, end)) => {
+            let colored = crate::utils::terminal_ui::colorize_level(level);
+            let mut out = String::with_capacity(plain_line.len() + colored.len());
+            out.push_str(&plain_line[..start]);
+            out.push_str(&colored);
+            out.push_str(&plain_line[end..]);
+            out
+        }
+        None => plain_line.to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -181,5 +234,102 @@ mod tests {
         // Colorized ERROR should contain ANSI escape sequence (\x1b[)
         assert!(formatted.contains("\x1b["));
         assert!(formatted.contains("critical error occurred"));
+    }
+
+    // -----------------------------------------------------------------------------
+
+    #[test]
+    fn test_colorize_formatted_line_matches_format_log_message_exact() {
+        let levels = [
+            "NOTSET", "DEBUG", "STREAM", "INFO", "LOGON", "LOGOUT",
+            "TRADE", "SCHEDULE", "REPORT", "WARNING", "ERROR", "CRITICAL",
+            "UNKNOWN_LONG_LEVEL",
+        ];
+        for level in levels {
+            let plain = format_log_message(
+                "2026-12-02 12:00:00.123456 UTC",
+                "worker-host",
+                "core.engine",
+                level,
+                "mod",
+                "main.rs",
+                "run",
+                "42",
+                "hello world",
+                "/app/main.rs",
+                "100",
+                "svc",
+                "1",
+                "main",
+                "auth-svc",
+                "",
+                false,
+            );
+            let expected_color = format_log_message(
+                "2026-12-02 12:00:00.123456 UTC",
+                "worker-host",
+                "core.engine",
+                level,
+                "mod",
+                "main.rs",
+                "run",
+                "42",
+                "hello world",
+                "/app/main.rs",
+                "100",
+                "svc",
+                "1",
+                "main",
+                "auth-svc",
+                "",
+                true,
+            );
+            assert_eq!(
+                colorize_formatted_line(&plain, level),
+                expected_color,
+                "mismatch for level {level}"
+            );
+        }
+
+        // UTF-8 hostname fallback path must also match exact colored output
+        let plain_utf8 = format_log_message(
+            "2026-12-02 12:00:00.123456 UTC",
+            "hôte-αβ",
+            "log-é",
+            "WARNING",
+            "",
+            "f.rs",
+            "fn",
+            "1",
+            "msg",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            false,
+        );
+        let expected_utf8 = format_log_message(
+            "2026-12-02 12:00:00.123456 UTC",
+            "hôte-αβ",
+            "log-é",
+            "WARNING",
+            "",
+            "f.rs",
+            "fn",
+            "1",
+            "msg",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            true,
+        );
+        assert_eq!(colorize_formatted_line(&plain_utf8, "WARNING"), expected_utf8);
     }
 }

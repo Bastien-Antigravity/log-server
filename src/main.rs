@@ -86,6 +86,7 @@ fn main() {
     );
 
     let fsync_enabled = log_server::config::config::parse_fsync_config(&ac);
+    let max_connections = log_server::config::config::parse_max_connections_config(&ac);
     let config = Config::new(
         &identity,
         &endpoints.tcp.host,
@@ -94,7 +95,8 @@ fn main() {
     )
     .with_version(&version)
     .with_grpc_host(&endpoints.grpc.host)
-    .with_sync_on_flush(fsync_enabled);
+    .with_sync_on_flush(fsync_enabled)
+    .with_max_connections(max_connections);
     if let Err(e) = run_server(config, Arc::new(ac), enable_grpc) {
         print_internal_log(
             "ERROR",
