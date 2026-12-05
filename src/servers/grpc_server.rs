@@ -20,9 +20,9 @@ use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::StreamExt;
 use tonic::{transport::Server, Request, Response, Status};
 
-use crate::config::config::Config;
+use crate::config::Config;
 use crate::core::contracts::build_exchange_contracts_json;
-use crate::core::protocol_handlers::handle_grpc_message;
+use crate::protocols::handlers::handle_grpc_message;
 use crate::core::ring_buffer::LogRingBuffer;
 use crate::line_str;
 use crate::models::log_entry::LogEntry;

@@ -1,11 +1,16 @@
 //! ESSENTIAL PROCESS:
-//! Configuration module namespace for log-server settings.
+//! Configuration module namespace exposing settings and endpoint resolution
+//! utilities for log-server.
 //!
 //! DATA FLOW:
-//! 1. Re-exports the Config struct.
+//! 1. Re-exports Config, fsync/connection parsers, and ServiceEndpoints resolution.
 //!
 //! KEY PARAMETERS:
-//! - config: Configuration model.
+//! - settings: Core server configuration struct and capability parsers.
+//! - endpoints: Network address resolution and profile discovery helpers.
 
-#[allow(clippy::module_inception)]
-pub mod config;
+pub mod endpoints;
+pub mod settings;
+
+pub use endpoints::*;
+pub use settings::*;

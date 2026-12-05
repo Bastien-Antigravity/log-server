@@ -17,7 +17,7 @@ use tokio::io::AsyncWriteExt;
 use tokio::net::TcpStream;
 use tokio::time::{sleep, Duration};
 
-use log_server::facade::log_server::LogServer;
+use log_server::LogServer;
 
 // Include the generated gRPC code for the test client
 pub mod log_service {

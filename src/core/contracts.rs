@@ -19,7 +19,7 @@ use microservice_toolbox::spec::{publish, ExchangeContract, ServiceSpec};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
-use crate::config::config::Config;
+use crate::config::Config;
 
 pub const LOG_SERVICE_PROTO: &str = include_str!("../schema/proto/log_service.proto");
 

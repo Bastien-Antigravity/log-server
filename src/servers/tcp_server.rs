@@ -18,8 +18,8 @@ use tokio::sync::{mpsc, Semaphore};
 use tokio::task::JoinSet;
 use tokio::time::{timeout, Duration};
 
-use crate::config::config::Config;
-use crate::core::protocol_handlers::{handle_tcp_message, identify_client_from_handshake};
+use crate::config::Config;
+use crate::protocols::handlers::{handle_tcp_message, identify_client_from_handshake};
 use crate::line_str;
 use crate::transport::safe_socket::SafeSocket;
 use crate::utils::terminal_ui::print_internal_log;

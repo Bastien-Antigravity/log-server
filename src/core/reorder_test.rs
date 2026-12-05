@@ -15,8 +15,8 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::core::protocol_handlers::handle_grpc_message;
-    use crate::facade::log_writer::{LogWriter, WriterConfig};
+    use crate::protocols::handlers::handle_grpc_message;
+    use crate::core::log_writer::{LogWriter, WriterConfig};
     use crate::models::log_entry::LogEntry;
     use crate::models::log_packet::LogPacket;
     use std::fs;

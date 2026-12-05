@@ -16,9 +16,9 @@
 use microservice_toolbox::config::loader::AppConfig;
 use std::sync::Arc;
 
-use crate::config::config::Config;
+use crate::config::Config;
 use crate::core::ring_buffer::LogRingBuffer;
-use crate::facade::log_writer::LogWriter;
+use crate::core::log_writer::LogWriter;
 use crate::line_str;
 use crate::servers::grpc_server::LogBridgeGateway;
 use crate::servers::tcp_server::TcpServer;
@@ -58,10 +58,10 @@ impl LogServer {
     ) -> Result<Self, Box<dyn std::error::Error>> {
         // Resolve fsync durability and max_connections from AppConfig or environment if available
         if let Some(ref ac) = app_config {
-            let fsync_enabled = crate::config::config::parse_fsync_config(ac);
+            let fsync_enabled = crate::config::parse_fsync_config(ac);
             config.set_sync_on_flush(fsync_enabled);
-            if config.max_connections == crate::config::config::DEFAULT_MAX_CONNECTIONS {
-                config.max_connections = crate::config::config::parse_max_connections_config(ac);
+            if config.max_connections == crate::config::DEFAULT_MAX_CONNECTIONS {
+                config.max_connections = crate::config::parse_max_connections_config(ac);
             }
             microservice_toolbox::wiretap::configure_from_config(&config.name, ac);
 
@@ -116,7 +116,7 @@ impl LogServer {
         }
 
         // Initialize writer with matching shared sync_on_flush atomic
-        let writer_config = crate::facade::log_writer::WriterConfig {
+        let writer_config = crate::core::log_writer::WriterConfig {
             sync_on_flush: config.sync_on_flush.clone(),
             ..Default::default()
         };
