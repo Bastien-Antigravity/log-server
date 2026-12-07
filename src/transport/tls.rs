@@ -344,7 +344,7 @@ pub fn extract_verified_peer_identities(cert_der: &[u8]) -> Vec<String> {
     while j + 2 < cert_der.len() {
         if cert_der[j] == 0x86 {
             if let Some((len, start)) = parse_der_length(cert_der, j + 1) {
-                if len >= 9 && len <= 512 {
+                if (9..=512).contains(&len) {
                     if let Some(uri_bytes) = cert_der.get(start..start.saturating_add(len)) {
                         if let Ok(uri_str) = std::str::from_utf8(uri_bytes) {
                             if uri_str.starts_with("spiffe://") {

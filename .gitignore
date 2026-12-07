@@ -27,7 +27,7 @@ desktop.ini
 # --- Build & Dependency Artifacts ---
 # Rust
 target/
-Cargo.lock
+# Commit Cargo.lock for deterministic Rust service CI and GHCR builds
 
 # Go
 vendor/

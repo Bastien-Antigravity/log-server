@@ -17,8 +17,8 @@ WORKDIR /log-server
 # Copy source code
 COPY . .
 
-# Build the application
-RUN cargo build --release
+# Build the application against locked Cargo.lock
+RUN cargo build --release --locked
 
 # === RUNTIME STAGE ===
 FROM alpine:3.20

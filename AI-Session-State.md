@@ -37,3 +37,6 @@ Status: Active / Ready
 - Updated `src/transport/tls.rs` (`build_tls_acceptor`) so pre-populated nonexistent `/etc/bastien/tls/*.crt` paths in `auto` mode log an `INFO` checkpoint and boot cleanly for local `tcp-hello` (while `strict`/`remote_only`, partial provisioning, and corrupt PEM files still fail fast).
 - Fixed `JoinHandle polled after completion` panic in `src/core/log_server.rs` by tracking `tcp_finished` and `grpc_finished` flags alongside `writer_finished` before aborting/awaiting in teardown.
 - Added 2 regression tests (`test_auto_mode_ignores_unprovisioned_prepopulated_cert_paths_and_fails_on_partial` and `test_log_server_run_returns_clean_err_without_joinhandle_panic_on_strict_tls_failure`) and rebuilt debug & release binaries.
+
+## 2026-12-07 — Clippy Redundancy Cleanup
+- Eliminated `redundant_clone` on `identity` in `src/servers/tcp_server.rs` and simplified manual range check to `(9..=512).contains(&len)` in `src/transport/tls.rs`.

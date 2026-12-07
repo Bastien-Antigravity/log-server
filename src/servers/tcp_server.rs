@@ -337,7 +337,7 @@ impl TcpServer {
                         )
                         .into());
                     }
-                    actual_client_name = identity.clone();
+                    actual_client_name = identity;
                     print_internal_log(
                         "LOGON",
                         server_name,
