@@ -1,7 +1,3 @@
-# Metadata
-- Version: 0.0.1
-- Classification: Level 1 Microservice
-
 ---
 microservice: log-server
 type: note
@@ -14,6 +10,10 @@ tags:
 ---
 
 # 🧬 Project DNA: log-server
+
+## Metadata
+- Version: 0.0.1
+- Classification: Level 1 Microservice
 
 ## 🎯 High-Level Intent (BDD)
 - **Goal**: High-performance log aggregation and storage using Rust and Cap'n Proto.

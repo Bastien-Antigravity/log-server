@@ -8,3 +8,4 @@
 //! - safe_socket: Framed TCP socket implementation.
 
 pub mod safe_socket;
+pub mod tls;

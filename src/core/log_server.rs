@@ -255,9 +255,12 @@ impl LogServer {
         );
 
         // Wait for any server task, writer task, or OS termination signal; then execute unified teardown
+        let mut tcp_finished = false;
+        let mut grpc_finished = false;
         let mut writer_finished = false;
         let outcome: Result<(), String> = tokio::select! {
             res = &mut tcp_handle => {
+                tcp_finished = true;
                 match res {
                     Ok(Ok(())) => Ok(()),
                     Ok(Err(e)) => Err(e),
@@ -271,6 +274,7 @@ impl LogServer {
                     std::future::pending().await
                 }
             } => {
+                grpc_finished = true;
                 match res {
                     Ok(Ok(())) => Ok(()),
                     Ok(Err(e)) => Err(e),
@@ -338,13 +342,17 @@ impl LogServer {
             }
         };
 
-        // Unified teardown across ALL exit paths: abort ingress listeners (and their JoinSet client tasks),
-        // await task cancellation so all cloned writer_tx handles drop, clear internal logger, and drain writer.
-        tcp_handle.abort();
-        let _ = (&mut tcp_handle).await;
-        if let Some(ref mut h) = grpc_handle {
-            h.abort();
-            let _ = h.await;
+        // Unified teardown across ALL exit paths: abort remaining ingress listeners (never re-polling
+        // a JoinHandle that already resolved in tokio::select!), drop writer_tx, and drain writer.
+        if !tcp_finished {
+            tcp_handle.abort();
+            let _ = (&mut tcp_handle).await;
+        }
+        if !grpc_finished {
+            if let Some(ref mut h) = grpc_handle {
+                h.abort();
+                let _ = h.await;
+            }
         }
         crate::utils::terminal_ui::clear_internal_logger();
         drop(writer_tx);

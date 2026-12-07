@@ -12,13 +12,63 @@
 // cli:allow-print
 
 use bytes::BytesMut;
-use tokio::io::{self, AsyncReadExt, AsyncWriteExt};
+use tokio::io::{self, AsyncReadExt, AsyncWriteExt, ReadHalf, WriteHalf};
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::TcpStream;
+use tokio_rustls::server::TlsStream;
+
+enum StreamReader {
+    Plain(OwnedReadHalf),
+    Tls(ReadHalf<TlsStream<TcpStream>>),
+}
+
+impl StreamReader {
+    async fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        match self {
+            StreamReader::Plain(r) => r.read(buf).await,
+            StreamReader::Tls(r) => r.read(buf).await,
+        }
+    }
+
+    async fn read_exact(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        match self {
+            StreamReader::Plain(r) => r.read_exact(buf).await,
+            StreamReader::Tls(r) => r.read_exact(buf).await,
+        }
+    }
+}
+
+enum StreamWriter {
+    Plain(OwnedWriteHalf),
+    Tls(WriteHalf<TlsStream<TcpStream>>),
+}
+
+impl StreamWriter {
+    async fn write_all(&mut self, buf: &[u8]) -> io::Result<()> {
+        match self {
+            StreamWriter::Plain(w) => w.write_all(buf).await,
+            StreamWriter::Tls(w) => w.write_all(buf).await,
+        }
+    }
+
+    async fn flush(&mut self) -> io::Result<()> {
+        match self {
+            StreamWriter::Plain(w) => w.flush().await,
+            StreamWriter::Tls(w) => w.flush().await,
+        }
+    }
+
+    async fn shutdown(&mut self) -> io::Result<()> {
+        match self {
+            StreamWriter::Plain(w) => w.shutdown().await,
+            StreamWriter::Tls(w) => w.shutdown().await,
+        }
+    }
+}
 
 /// Reader half of a safe socket
 pub struct SafeSocketReader {
-    reader: OwnedReadHalf,
+    reader: StreamReader,
 }
 
 /// Maximum allowed message size (10MB) to prevent OOM attacks.
@@ -26,7 +76,7 @@ const MAX_MESSAGE_SIZE: usize = 10 * 1024 * 1024;
 
 /// Writer half of a safe socket
 pub struct SafeSocketWriter {
-    writer: OwnedWriteHalf,
+    writer: StreamWriter,
 }
 
 /// Safe TCP socket with message framing
@@ -129,12 +179,29 @@ impl SafeSocketWriter {
 // -----------------------------------------------------------------------------
 
 impl SafeSocket {
-    /// Create new safe socket by splitting a TcpStream
+    /// Create new safe socket by splitting a plain TcpStream
     pub fn new(conn: TcpStream) -> Self {
         let (reader, writer) = conn.into_split();
         SafeSocket {
-            reader: SafeSocketReader { reader },
-            writer: SafeSocketWriter { writer },
+            reader: SafeSocketReader {
+                reader: StreamReader::Plain(reader),
+            },
+            writer: SafeSocketWriter {
+                writer: StreamWriter::Plain(writer),
+            },
+        }
+    }
+
+    /// Create new safe socket by splitting an accepted tokio-rustls TlsStream
+    pub fn new_tls(conn: TlsStream<TcpStream>) -> Self {
+        let (reader, writer) = tokio::io::split(conn);
+        SafeSocket {
+            reader: SafeSocketReader {
+                reader: StreamReader::Tls(reader),
+            },
+            writer: SafeSocketWriter {
+                writer: StreamWriter::Tls(writer),
+            },
         }
     }
 

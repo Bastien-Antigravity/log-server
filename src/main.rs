@@ -92,6 +92,15 @@ fn main() {
 
     let fsync_enabled = parse_fsync_config(&ac);
     let max_connections = parse_max_connections_config(&ac);
+    let local_tls = ac.get_local_tls_config(name);
+    let tls_mode = ac
+        .get_value("local.tls.mode")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .or_else(|| std::env::var("BASTIEN_TLS_MODE").ok())
+        .unwrap_or_else(|| "auto".to_string());
+
     let config = Config::new(
         &identity,
         &endpoints.tcp.host,
@@ -101,7 +110,9 @@ fn main() {
     .with_version(&version)
     .with_grpc_host(&endpoints.grpc.host)
     .with_sync_on_flush(fsync_enabled)
-    .with_max_connections(max_connections);
+    .with_max_connections(max_connections)
+    .with_local_tls(local_tls)
+    .with_tls_mode(&tls_mode);
 
     if let Err(e) = run_server(config, Arc::new(ac), enable_grpc) {
         print_internal_log(

@@ -18,6 +18,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use microservice_toolbox::config::loader::AppConfig;
+use microservice_toolbox::config::LocalTLSConfig;
 
 pub const DEFAULT_MAX_CONNECTIONS: usize = 1024;
 
@@ -32,6 +33,8 @@ pub struct Config {
     pub grpc_port: u16,
     pub sync_on_flush: Arc<AtomicBool>,
     pub max_connections: usize,
+    pub local_tls: LocalTLSConfig,
+    pub tls_mode: String,
 }
 
 //-----------------------------------------------------------------------------------------------
@@ -48,6 +51,8 @@ impl Config {
             grpc_port,
             sync_on_flush: Arc::new(AtomicBool::new(false)),
             max_connections: DEFAULT_MAX_CONNECTIONS,
+            local_tls: LocalTLSConfig::default(),
+            tls_mode: "auto".to_string(),
         }
     }
 
@@ -72,6 +77,27 @@ impl Config {
     /// Configure maximum concurrent TCP connections permitted by TcpServer
     pub fn with_max_connections(mut self, max_connections: usize) -> Self {
         self.max_connections = max_connections.max(1);
+        self
+    }
+
+    //-----------------------------------------------------------------------------------------------
+
+    /// Configure service-private X.509 TLS/mTLS files for dual-mode auto-hello TcpServer
+    pub fn with_local_tls(mut self, local_tls: LocalTLSConfig) -> Self {
+        self.local_tls = local_tls;
+        self
+    }
+
+    //-----------------------------------------------------------------------------------------------
+
+    /// Configure TLS enforcement mode ("auto", "remote_only", "strict", "disabled")
+    pub fn with_tls_mode(mut self, tls_mode: &str) -> Self {
+        let trimmed = tls_mode.trim().to_ascii_lowercase();
+        self.tls_mode = if trimmed.is_empty() {
+            "auto".to_string()
+        } else {
+            trimmed
+        };
         self
     }
 

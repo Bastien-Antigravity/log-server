@@ -19,10 +19,15 @@ use tokio::task::JoinSet;
 use tokio::time::{timeout, Duration};
 
 use crate::config::Config;
-use crate::protocols::handlers::{handle_tcp_message, identify_client_from_handshake};
 use crate::line_str;
+use crate::protocols::handlers::{handle_tcp_message, identify_client_from_handshake};
 use crate::transport::safe_socket::SafeSocket;
+use crate::transport::tls::{
+    build_tls_acceptor, extract_verified_peer_identities, is_local_peer_ip,
+    matches_verified_identity, normalize_tls_mode,
+};
 use crate::utils::terminal_ui::print_internal_log;
+use tokio_rustls::TlsAcceptor;
 
 struct AbortOnDrop(tokio::task::JoinHandle<()>);
 
@@ -85,6 +90,10 @@ impl TcpServer {
         &self,
         writer_tx: mpsc::Sender<LogPacket>,
     ) -> Result<(), Box<dyn std::error::Error>> {
+        let tls_mode = normalize_tls_mode(&self.config.tls_mode);
+        let tls_acceptor = build_tls_acceptor(&self.config.name, &self.config.local_tls, &tls_mode)
+            .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
+
         let addr = format!(
             "{host}:{port}",
             host = self.config.host,
@@ -100,7 +109,13 @@ impl TcpServer {
             "tcp_server.rs",
             "run",
             line_str!(),
-            &format!("TCP server listening on {} (max_connections={})", addr, max_conns),
+            &format!(
+                "TCP server listening on {} (max_connections={}, tls_mode={}, mtls_ready={})",
+                addr,
+                max_conns,
+                tls_mode,
+                tls_acceptor.is_some()
+            ),
         );
 
         let mut client_tasks = JoinSet::new();
@@ -145,12 +160,22 @@ impl TcpServer {
                     let writer_tx = writer_tx.clone();
                     let client_address = addr.to_string();
                     let server_name = self.config.name.clone();
+                    let bind_host = self.config.host.clone();
+                    let task_tls_mode = tls_mode.clone();
+                    let task_tls_acceptor = tls_acceptor.clone();
 
                     client_tasks.spawn(async move {
                         let _permit = permit;
-                        if let Err(e) =
-                            Self::handle_tcp_connection(socket, writer_tx, &client_address, &server_name)
-                                .await
+                        if let Err(e) = Self::handle_tcp_connection(
+                            socket,
+                            writer_tx,
+                            &client_address,
+                            &server_name,
+                            &bind_host,
+                            &task_tls_mode,
+                            task_tls_acceptor,
+                        )
+                        .await
                         {
                             print_internal_log(
                                 "ERROR",
@@ -172,12 +197,15 @@ impl TcpServer {
 
     // -----------------------------------------------------------------------------
 
-    /// Handle individual TCP connection
+    /// Handle individual TCP connection (dual-mode auto-hello: 0x16 mTLS peek + local plaintext)
     async fn handle_tcp_connection(
         socket: TcpStream,
         writer_tx: mpsc::Sender<LogPacket>,
         client_initial_name: &str,
         server_name: &str,
+        bind_host: &str,
+        tls_mode: &str,
+        tls_acceptor: Option<Arc<TlsAcceptor>>,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let peer_addr = socket.peer_addr()?;
         let local_addr = socket.local_addr()?;
@@ -186,7 +214,72 @@ impl TcpServer {
         let local_ip = local_addr.ip();
         let local_port = local_addr.port();
 
-        let safe_socket = SafeSocket::new(socket);
+        // 0. Peek first wire byte with 5s Slow-Loris bound to detect TLS ClientHello (0x16)
+        let mut peek_buf = [0u8; 1];
+        match timeout(Duration::from_secs(5), socket.peek(&mut peek_buf)).await {
+            Ok(Ok(0)) => {
+                print_internal_log(
+                    "DEBUG",
+                    server_name,
+                    "tcp_server.rs",
+                    "handle_tcp_connection",
+                    line_str!(),
+                    &format!("[client: {peer_ip}] probe disconnected cleanly before handshake"),
+                );
+                return Ok(());
+            }
+            Ok(Ok(_)) => {}
+            Ok(Err(e)) => {
+                return Err(format!("pre-handshake peek error from {peer_ip}: {e}").into());
+            }
+            Err(_) => {
+                return Err(format!(
+                    "handshake timeout from {peer_ip}. Closing connection."
+                )
+                .into());
+            }
+        }
+
+        let mut verified_peer_identities: Vec<String> = Vec::new();
+        let safe_socket = if peek_buf[0] == 0x16 {
+            let Some(acceptor) = tls_acceptor else {
+                return Err(format!(
+                    "TLS ClientHello received from {peer_ip} while log-server TLS is unconfigured"
+                )
+                .into());
+            };
+            let tls_stream = match timeout(Duration::from_secs(5), acceptor.accept(socket)).await {
+                Ok(Ok(s)) => s,
+                Ok(Err(e)) => {
+                    return Err(format!("mTLS handshake failed from {peer_ip}: {e}").into());
+                }
+                Err(_) => {
+                    return Err(format!("mTLS handshake timed out from {peer_ip}").into());
+                }
+            };
+            if let Some(peer_certs) = tls_stream.get_ref().1.peer_certificates() {
+                if let Some(leaf) = peer_certs.first() {
+                    verified_peer_identities = extract_verified_peer_identities(leaf.as_ref());
+                }
+            }
+            SafeSocket::new_tls(tls_stream)
+        } else {
+            if tls_mode == "strict" || tls_mode == "required" {
+                return Err(format!(
+                    "unauthorized plaintext connection from {peer_ip}: strict TLS required"
+                )
+                .into());
+            }
+            if (tls_acceptor.is_some() || tls_mode == "remote_only")
+                && !is_local_peer_ip(peer_ip, bind_host)
+            {
+                return Err(format!(
+                    "unauthorized plaintext connection from non-local peer {peer_ip}: tls-hello required"
+                )
+                .into());
+            }
+            SafeSocket::new(socket)
+        };
         let (mut reader, mut writer) = safe_socket.split();
 
         print_internal_log(
@@ -226,6 +319,24 @@ impl TcpServer {
             // Unpacked Cap'n Proto messages (like HelloMsg) start with segment count 0 (4 zero bytes)
             if data.len() >= 4 && data[0..4] == [0, 0, 0, 0] {
                 if let Ok(identity) = identify_client_from_handshake(&data) {
+                    if !verified_peer_identities.is_empty()
+                        && !matches_verified_identity(&identity, &verified_peer_identities)
+                    {
+                        print_internal_log(
+                            "WARNING",
+                            server_name,
+                            "tcp_server.rs",
+                            "handle_tcp_connection",
+                            line_str!(),
+                            &format!(
+                                "[client: {peer_ip}] mTLS identity mismatch: HelloMsg '{identity}' does not match verified cert {verified_peer_identities:?}"
+                            ),
+                        );
+                        return Err(format!(
+                            "mTLS identity mismatch from {peer_ip}: HelloMsg '{identity}' does not match verified cert {verified_peer_identities:?}"
+                        )
+                        .into());
+                    }
                     actual_client_name = identity.clone();
                     print_internal_log(
                         "LOGON",
