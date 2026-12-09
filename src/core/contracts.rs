@@ -231,9 +231,6 @@ pub fn spawn_web_interface_registration(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Mutex;
-
-    static ENV_LOCK: Mutex<()> = Mutex::new(());
 
     #[test]
     fn test_build_exchange_contracts_embeds_real_schemas() {
@@ -278,7 +275,7 @@ mod tests {
 
     #[test]
     fn test_resolve_web_interface_addr_from_app_config() {
-        let _guard = ENV_LOCK.lock().unwrap();
+        let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let dir = std::env::temp_dir().join(format!("log_server_contracts_test_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let empty_cfg_path = dir.join("empty.yaml");

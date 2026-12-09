@@ -100,9 +100,6 @@ pub fn resolve_config_profile() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Mutex;
-
-    static ENV_LOCK: Mutex<()> = Mutex::new(());
 
     #[test]
     fn test_parse_host_port_preserves_host_verbatim() {
@@ -136,7 +133,7 @@ mod tests {
 
     #[test]
     fn test_resolve_service_addrs_preserves_distinct_grpc_host() {
-        let _guard = ENV_LOCK.lock().unwrap();
+        let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let dir = std::env::temp_dir().join(format!("log_server_main_test_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let cfg_path = dir.join("production.yaml");
@@ -166,7 +163,7 @@ mod tests {
 
     #[test]
     fn test_resolve_service_addrs_fails_fast_when_missing() {
-        let _guard = ENV_LOCK.lock().unwrap();
+        let _guard = crate::TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let dir = std::env::temp_dir().join(format!("log_server_main_missing_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let cfg_path = dir.join("empty.yaml");

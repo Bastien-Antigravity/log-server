@@ -22,3 +22,6 @@ pub mod utils;
 pub use config::Config;
 pub use core::log_server::LogServer;
 pub use core::log_writer::{LogWriter, WriterConfig};
+
+#[cfg(test)]
+pub(crate) static TEST_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());

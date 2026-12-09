@@ -40,3 +40,5 @@ Status: Active / Ready
 
 ## 2026-12-07 — Clippy Redundancy Cleanup
 - Eliminated `redundant_clone` on `identity` in `src/servers/tcp_server.rs` and simplified manual range check to `(9..=512).contains(&len)` in `src/transport/tls.rs`.
+
+- **2026-12-09 (Parallel Unit Test `CONFIG_PATH` Serialization)**: Unified module-private `ENV_LOCK` mutexes in `src/core/contracts.rs` and `src/config/endpoints.rs` onto a single crate-wide `crate::TEST_ENV_LOCK` in `src/lib.rs` to eliminate parallel `cargo test` races on process-global `CONFIG_PATH`.
