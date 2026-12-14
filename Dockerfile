@@ -17,8 +17,11 @@ WORKDIR /log-server
 # Copy source code
 COPY . .
 
-# Build the application against locked Cargo.lock
-RUN cargo build --release --locked
+# Build the application against locked Cargo.lock (with bounded download retry)
+RUN set -eu; \
+    retry() { n=0; until "$@"; do n=$((n + 1)); [ "$n" -ge 4 ] && return 1; echo "Download failed (attempt $n/4), retrying in $((n * 5))s..." >&2; sleep $((n * 5)); done; }; \
+    retry cargo fetch --locked && \
+    cargo build --release --locked
 
 # === RUNTIME STAGE ===
 FROM alpine:3.20
