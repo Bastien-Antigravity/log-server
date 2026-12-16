@@ -21,4 +21,4 @@ rustls-pki-types = "1.12"
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging", "tls12"] }
 
 [build-dependencies]
-tonic-build = "0.9"
+tonic-build = "0.14"
