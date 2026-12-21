@@ -1,11 +1,12 @@
 # [FLEET-ARCHITECT] Continuous Integration
-# Sync-ID: 2026-05-11-GLOBAL-001
+# Sync-ID: 2026-12-21-GLOBAL-002
 name: Fleet CI
 on:
   push:
     branches: [ develop, main ]
   pull_request:
     branches: [ develop, main ]
+  workflow_dispatch:
 
 jobs:
   fleet-ci:
