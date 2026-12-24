@@ -713,7 +713,7 @@ checksum = "f8ca58f447f06ed17d5fc4043ce1b10dd205e060fb3ce5b979b8ed8e59ff3f79"
 [[package]]
 name = "microservice-toolbox"
 version = "0.0.1"
-source = "git+https://github.com/Bastien-Antigravity/microservice-toolbox.git?branch=develop#2dbdea91e17df95e9973169348c09d90f6418994"
+source = "git+https://github.com/Bastien-Antigravity/microservice-toolbox.git?branch=develop#efda2c79a515e7953d60f46bad4c476494977240"
 dependencies = [
  "chrono",
  "clap",
