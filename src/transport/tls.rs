@@ -588,7 +588,11 @@ mod tests {
 
     #[test]
     fn test_strict_mode_without_certs_fails_fast() {
-        let res = build_tls_acceptor("log-server", &LocalTLSConfig::default(), "strict");
+        let res = build_tls_acceptor(
+            "unprovisioned-strict-test-svc",
+            &LocalTLSConfig::default(),
+            "strict",
+        );
         assert!(res.is_err(), "strict TLS without certs must fail fast");
     }
 

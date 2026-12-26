@@ -42,3 +42,9 @@ Status: Active / Ready
 - Eliminated `redundant_clone` on `identity` in `src/servers/tcp_server.rs` and simplified manual range check to `(9..=512).contains(&len)` in `src/transport/tls.rs`.
 
 - **2026-12-09 (Parallel Unit Test `CONFIG_PATH` Serialization)**: Unified module-private `ENV_LOCK` mutexes in `src/core/contracts.rs` and `src/config/endpoints.rs` onto a single crate-wide `crate::TEST_ENV_LOCK` in `src/lib.rs` to eliminate parallel `cargo test` races on process-global `CONFIG_PATH`.
+
+
+---
+
+## 2026-12-26 (UTC) — Host-Independent Strict TLS Unit Test Isolation (Mission: `WEB-MULTIBRAIN-FLEET-SYNC-2026-12-26`)
+- Updated `test_strict_mode_without_certs_fails_fast` (`src/transport/tls.rs`) to test an unprovisioned service slug (`unprovisioned-strict-test-svc`) so `cargo test --locked` remains deterministic even when `BASTIEN_TLS_DIR` or `/etc/bastien/tls` holds host `log-server.{crt,key}` certificates.
