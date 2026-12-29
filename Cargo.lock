@@ -632,9 +632,9 @@ checksum = "68ab91017fe16c622486840e4c83c9a37afeff978bd239b5293d61ece587de66"
 
 [[package]]
 name = "libloading"
-version = "0.8.9"
+version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d7c4b02199fee7c5d21a5ae7d8cfa79a6ef5bb2fc834d6e9058e89c825efdc55"
+checksum = "a1832accd5a4ca2795ace4d05d15c4039be15b62d3b950eff99746a990e3cc10"
 dependencies = [
  "cfg-if",
  "windows-link",
@@ -713,7 +713,7 @@ checksum = "f8ca58f447f06ed17d5fc4043ce1b10dd205e060fb3ce5b979b8ed8e59ff3f79"
 [[package]]
 name = "microservice-toolbox"
 version = "0.0.1"
-source = "git+https://github.com/Bastien-Antigravity/microservice-toolbox.git?branch=develop#60ba785cc829efcda33ebc6637b80ed9ddae3a02"
+source = "git+https://github.com/Bastien-Antigravity/microservice-toolbox.git?branch=develop#5441055d5374aeec4131eee503b61b8c3b78e2e7"
 dependencies = [
  "chrono",
  "clap",

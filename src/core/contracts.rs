@@ -282,6 +282,7 @@ mod tests {
         std::fs::write(&empty_cfg_path, "{}\n").expect("write empty temp config");
 
         let prev_cfg_path = std::env::var_os("CONFIG_PATH");
+        let prev_cfg_mode = std::env::var_os("CONFIG_MODE");
         std::env::set_var("CONFIG_PATH", &empty_cfg_path);
         let empty_ac = microservice_toolbox::config::load_config("empty").expect("load empty config");
         assert_eq!(resolve_web_interface_addr(&empty_ac), None);
@@ -294,10 +295,15 @@ mod tests {
         .expect("write temp config");
 
         std::env::set_var("CONFIG_PATH", &cfg_path);
+        std::env::set_var("CONFIG_MODE", "LOCAL_ONLY");
         let ac = microservice_toolbox::config::load_config("production").expect("load temp config");
         match prev_cfg_path {
             Some(v) => std::env::set_var("CONFIG_PATH", v),
             None => std::env::remove_var("CONFIG_PATH"),
+        }
+        match prev_cfg_mode {
+            Some(v) => std::env::set_var("CONFIG_MODE", v),
+            None => std::env::remove_var("CONFIG_MODE"),
         }
         let _ = std::fs::remove_dir_all(&dir);
 
